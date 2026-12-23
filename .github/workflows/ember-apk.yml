@@ -1,0 +1,76 @@
+name: Build EMBER Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ember-apk]
+    paths:
+      - 'EMBER-PWA-source.zip'
+      - '.github/workflows/ember-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract EMBER source
+        run: |
+          test -f EMBER-PWA-source.zip
+          unzip -q EMBER-PWA-source.zip
+          test -f ember/package.json
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install app and Capacitor dependencies
+        working-directory: ember
+        run: |
+          npm install
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+
+      - name: Configure Capacitor
+        working-directory: ember
+        run: |
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.ember.fit",
+            "appName": "EMBER",
+            "webDir": "dist"
+          }
+          EOF
+
+      - name: Type-check and build web app
+        working-directory: ember
+        run: |
+          npm run typecheck
+          npm run build
+
+      - name: Build Android APK
+        working-directory: ember
+        run: |
+          npx cap add android
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: EMBER-Android-debug-APK
+          path: ember/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
