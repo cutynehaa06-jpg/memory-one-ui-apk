@@ -1,0 +1,50 @@
+name: HydroFit Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'HydroFit/zip.part*'
+      - '.github/workflows/hydrofit-build.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Restore HydroFit source archive
+        run: |
+          cat HydroFit/zip.part1 HydroFit/zip.part2 HydroFit/zip.part3 HydroFit/zip.part4 HydroFit/zip.part5 | tr -d '\n' | base64 -d > /tmp/HydroFit-Flutter-Project.zip
+          mkdir -p HydroFit/app
+          unzip -q /tmp/HydroFit-Flutter-Project.zip -d /tmp/hydrofit-source
+          cp -a /tmp/hydrofit-source/hydrofit/. HydroFit/app/
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android platform files
+        working-directory: HydroFit/app
+        run: |
+          if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
+            flutter create --platforms=android --org com.hydrofit --project-name hydrofit .
+          fi
+      - name: Install dependencies
+        working-directory: HydroFit/app
+        run: flutter pub get
+      - name: Analyze Dart source
+        working-directory: HydroFit/app
+        run: flutter analyze
+        continue-on-error: true
+      - name: Build release APK
+        working-directory: HydroFit/app
+        run: flutter build apk --release
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: hydrofit-release-apk
+          path: HydroFit/app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
